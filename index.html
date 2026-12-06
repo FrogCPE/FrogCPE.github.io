@@ -140,7 +140,7 @@ async function doSearch() {
   const box = document.getElementById('searchResults');
   box.innerHTML = '<p class="empty">搜索中...</p>';
   try {
-    const url = 'https://api.i-meto.com/meting/api?server=netease&type=search&id='
+    const url = 'https://music.rapi.rest/meting/api?server=netease&type=search&id='
       + encodeURIComponent(kw) + '&r=30';
     const res = await fetch(url);
     if (!res.ok) throw new Error('HTTP ' + res.status);
