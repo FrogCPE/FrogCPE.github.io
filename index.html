@@ -4,9 +4,38 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>我的个人主页</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/meting@2/dist/Meting.min.js"></script>
 </head>
 <body>
     <h1>Hello,world!</h1>
     <p>这是我用 GitHub Pages 搭建的个人主页。</p>
+    <div style="margin: 20px 0;">
+    <input type="text" id="songSearchInput" placeholder="输入歌曲名或歌手..." style="padding: 8px; width: 200px;">
+    <button onclick="searchAndPlay()" style="padding: 8px 16px;">搜索</button>
+</div>
+
+<div id="playerContainer"></div>
+
+<script>
+function searchAndPlay() {
+    const keyword = document.getElementById('songSearchInput').value.trim();
+    if (!keyword) {
+        alert('请输入搜索内容');
+        return;
+    }
+
+    const container = document.getElementById('playerContainer');
+    container.innerHTML = '';
+
+    const meting = document.createElement('meting-js');
+    meting.setAttribute('server', 'netease');
+    meting.setAttribute('type', 'search');
+    meting.setAttribute('id', keyword);
+    meting.setAttribute('autoplay', 'true');
+    container.appendChild(meting);
+}
+</script>
 </body>
 </html>
