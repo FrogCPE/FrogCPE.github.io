@@ -144,6 +144,8 @@ function searchWithMeting(keyword) {
     el.setAttribute('type', 'search');
     el.setAttribute('id', keyword);
     el.setAttribute('autoplay', 'false');
+    // 在 searchWithMeting 函数里，给 meting-js 元素加上 api 属性
+    el.setAttribute('api', 'https://meting.elysium-stack.cn/api');
     el.setAttribute('list-folded', 'true');
     loader.appendChild(el);
 
