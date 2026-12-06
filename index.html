@@ -134,22 +134,49 @@ function setMode(mode) {
 }
 
 // ===================== 搜索 =====================
+function searchWithMeting(keyword) {
+  return new Promise((resolve, reject) => {
+    const loader = document.getElementById('metingLoader');
+    loader.innerHTML = '';
+
+    const el = document.createElement('meting-js');
+    el.setAttribute('server', 'netease');
+    el.setAttribute('type', 'search');
+    el.setAttribute('id', keyword);
+    el.setAttribute('autoplay', 'false');
+    el.setAttribute('list-folded', 'true');
+    loader.appendChild(el);
+
+    let count = 0;
+    const timer = setInterval(() => {
+      count++;
+      // MetingJS 把解析好的数据放在 el.meting.list 里
+      if (el.meting && el.meting.list && el.meting.list.length > 0) {
+        clearInterval(timer);
+        const list = el.meting.list.slice();
+        loader.innerHTML = ''; // 移除隐藏的播放器实例
+        resolve(list);
+      } else if (count >= 100) { // 10 秒超时
+        clearInterval(timer);
+        loader.innerHTML = '';
+        reject(new Error('搜索超时，接口可能暂时不可用'));
+      }
+    }, 100);
+  });
+}
+
 async function doSearch() {
   const kw = document.getElementById('searchInput').value.trim();
   if (!kw) { alert('请输入搜索内容'); return; }
   const box = document.getElementById('searchResults');
   box.innerHTML = '<p class="empty">搜索中...</p>';
   try {
-    const url = 'https://music.rapi.rest/meting/api?server=netease&type=search&id='
-      + encodeURIComponent(kw) + '&r=30';
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    searchData = (data || []).filter(item => item && item.url);
+    const list = await searchWithMeting(kw);
+    searchData = list.filter(item => item && item.url);
     renderSearchResults();
   } catch (err) {
-    box.innerHTML = '<p class="empty" style="color:#e74c3c">搜索失败：' + escapeHtml(err.message)
-      + '（可能是接口服务暂时不可用）</p>';
+    box.innerHTML = '<p class="empty" style="color:#e74c3c">搜索失败：'
+      + escapeHtml(err.message) + '</p>';
   }
 }
 
@@ -248,5 +275,6 @@ loadCustomList();
 initPlayer();
 renderCustomList();
 </script>
+<div id="metingLoader" style="display:none"></div>
 </body>
 </html>
