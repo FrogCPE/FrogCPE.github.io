@@ -5,243 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>我的个人主页</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/meting@2/dist/Meting.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
-    <style>
-        /* 简单样式，只为了让列表和按钮不太难看，不改最初版本的简单风格 */
-        body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; max-width: 800px; margin: 20px auto; padding: 0 16px; color: #333; }
-        .search-bar { display: flex; gap: 8px; margin: 16px 0; }
-        .search-bar input { flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
-        .search-bar button { padding: 8px 16px; cursor: pointer; border: 1px solid #ccc; border-radius: 4px; background: #f5f5f5; font-size: 14px; }
-        .result-item, .custom-item { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid #eee; }
-        .song-info { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
-        .result-item button, .custom-item button { padding: 4px 10px; cursor: pointer; font-size: 12px; border: 1px solid #ccc; border-radius: 4px; background: #f5f5f5; }
-        .custom-item.sortable-ghost { opacity: 0.5; background: #eef; }
-        .custom-item input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; }
-        .empty { color: #999; font-size: 14px; padding: 12px 0; }
-        .batch-btn { margin-top: 12px; padding: 8px 16px; cursor: pointer; color: #c00; border: 1px solid #c00; border-radius: 4px; background: #fff; font-size: 14px; }
-        .section-title { margin-top: 24px; font-size: 1.1em; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
-        #metingLoader { display: none; }
-        /* 歌词区加高到约 10 行 */
-        .aplayer-lrc { height: 260px !important; }
-        .aplayer-lrc p { line-height: 24px !important; font-size: 14px !important; }
-    </style>
+<script src="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/meting@2/dist/Meting.min.js"></script>
 </head>
 <body>
     <h1>你好，世界！</h1>
     <p>这是我用 GitHub Pages 搭建的个人主页。</p>
+    <div style="margin: 20px 0;">
+    <input type="text" id="songSearchInput" placeholder="输入歌曲名或歌手..." style="padding: 8px; width: 200px;">
+    <button onclick="searchAndPlay()" style="padding: 8px 16px;">搜索</button>
+</div>
 
-    <div class="search-bar">
-        <input type="text" id="searchInput" placeholder="输入歌曲名或歌手..." onkeydown="if(event.key==='Enter')doSearch()">
-        <button onclick="doSearch()">搜索</button>
-    </div>
-    <div id="searchResults"></div>
+<!-- 播放器会显示在这里 -->
+<div id="playerContainer"></div>
 
-    <h2 class="section-title">播放器</h2>
-    <div id="player"></div>
-
-    <h2 class="section-title">自定义列表</h2>
-    <div id="customList"></div>
-    <button class="batch-btn" onclick="batchDelete()">删除选中</button>
-
-    <div id="metingLoader"></div>
-
-    <script>
-        var STORAGE_KEY = 'my_custom_songs_v1';
-        var searchData = [];
-        var customList = [];
-        var player = null;
-        var sortable = null;
-
-        function escapeHtml(str) {
-            return String(str == null ? '' : str)
-                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-        }
-        function toHttps(u) { return (u || '').replace(/^http:\/\//, 'https://'); }
-        function toAudio(song) {
-            return {
-                name: song.name,
-                artist: song.artist,
-                url: toHttps(song.url),
-                cover: toHttps(song.cover),
-                lrc: toHttps(song.lrc)
-            };
-        }
-
-        function loadCustomList() {
-            try {
-                var raw = localStorage.getItem(STORAGE_KEY);
-                customList = raw ? JSON.parse(raw) : [];
-                if (!Array.isArray(customList)) customList = [];
-            } catch (e) { customList = []; }
-        }
-        function saveCustomList() {
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(customList)); } catch (e) {}
-        }
-
-        function initPlayer() {
-            player = new APlayer({
-                container: document.getElementById('player'),
-                audio: customList.map(toAudio),
-                listFolded: true,
-                listMaxHeight: '300px',
-                loop: 'all',
-                order: 'list',
-                preload: 'none',
-                lrcType: 3
-            });
-        }
-        function syncPlayer() {
-            if (!player) return;
-            player.list.clear();
-            customList.forEach(function (song) { player.list.add(toAudio(song)); });
-        }
-
-        function searchWithMeting(keyword) {
-            return new Promise(function (resolve, reject) {
-                var loader = document.getElementById('metingLoader');
-                loader.innerHTML = '';
-                var el = document.createElement('meting-js');
-                el.setAttribute('server', 'netease');
-                el.setAttribute('type', 'search');
-                el.setAttribute('id', keyword);
-                el.setAttribute('autoplay', 'false');
-                el.setAttribute('list-folded', 'true');
-                loader.appendChild(el);
-
-                var count = 0;
-                var timer = setInterval(function () {
-                    count++;
-                    var audios = el.meting && el.meting.list && el.meting.list.audios;
-                    if (audios && audios.length > 0) {
-                        clearInterval(timer);
-                        var result = audios.slice();
-                        loader.innerHTML = '';
-                        resolve(result);
-                    } else if (count >= 100) {
-                        clearInterval(timer);
-                        loader.innerHTML = '';
-                        reject(new Error('搜索超时，接口可能暂时不可用'));
-                    }
-                }, 100);
-            });
-        }
-
-        async function doSearch() {
-            var kw = document.getElementById('searchInput').value.trim();
-            if (!kw) { alert('请输入搜索内容'); return; }
-            var box = document.getElementById('searchResults');
-            box.innerHTML = '<p class="empty">搜索中...</p>';
-            try {
-                var list = await searchWithMeting(kw);
-                searchData = (list || []).filter(function (s) { return s && s.url; });
-                renderSearchResults();
-            } catch (err) {
-                box.innerHTML = '<p class="empty" style="color:#c00">搜索失败：' + escapeHtml(err.message) + '</p>';
-            }
-        }
-
-        function renderSearchResults() {
-            var box = document.getElementById('searchResults');
-            if (!searchData.length) {
-                box.innerHTML = '<p class="empty">没有找到可播放的歌曲</p>';
-                return;
-            }
-            box.innerHTML = searchData.map(function (song, i) {
-                return '<div class="result-item">' +
-                    '<span class="song-info">' + escapeHtml(song.name) + ' - ' + escapeHtml(song.artist) + '</span>' +
-                    '<button onclick="addToCustom(' + i + ')">加到列表</button>' +
-                '</div>';
-            }).join('');
-        }
-
-        function addToCustom(index) {
-            var s = searchData[index];
-            if (!s) return;
-            customList.push({
-                name: s.name,
-                artist: s.artist || '',
-                url: toHttps(s.url),
-                cover: toHttps(s.cover),
-                lrc: toHttps(s.lrc)
-            });
-            saveCustomList();
-            renderCustomList();
-            if (player) player.list.add(toAudio(s));
-        }
-
-        function deleteSong(i) {
-            customList.splice(i, 1);
-            saveCustomList();
-            renderCustomList();
-            syncPlayer();
-        }
-
-        function pinSong(i) {
-            if (i <= 0) return;
-            var song = customList.splice(i, 1)[0];
-            customList.unshift(song);
-            saveCustomList();
-            renderCustomList();
-            syncPlayer();
-        }
-
-        function batchDelete() {
-            var boxes = Array.prototype.slice.call(document.querySelectorAll('#customList .select-box:checked'));
-            if (!boxes.length) { alert('请先勾选要删除的歌曲'); return; }
-            var indexes = boxes.map(function (cb) { return parseInt(cb.dataset.index, 10); }).sort(function (a, b) { return b - a; });
-            if (!confirm('确定删除选中的 ' + indexes.length + ' 首歌吗？')) return;
-            indexes.forEach(function (i) { customList.splice(i, 1); });
-            saveCustomList();
-            renderCustomList();
-            syncPlayer();
-        }
-
-        function renderCustomList() {
-            var box = document.getElementById('customList');
-            if (!customList.length) {
-                box.innerHTML = '<p class="empty">列表为空，搜索并添加歌曲吧</p>';
-                return;
-            }
-            box.innerHTML = customList.map(function (song, i) {
-                return '<div class="custom-item" data-index="' + i + '">' +
-                    '<input type="checkbox" class="select-box" data-index="' + i + '">' +
-                    '<span class="song-info">' + escapeHtml(song.name) + ' - ' + escapeHtml(song.artist) + '</span>' +
-                    '<button onclick="pinSong(' + i + ')">置顶</button>' +
-                    '<button onclick="deleteSong(' + i + ')">删除</button>' +
-                '</div>';
-            }).join('');
-            initSortable();
-        }
-
-        function initSortable() {
-            var el = document.getElementById('customList');
-            if (sortable) { sortable.destroy(); sortable = null; }
-            if (!customList.length) return;
-            sortable = Sortable.create(el, {
-                delay: 500,
-                delayOnTouchOnly: false,
-                animation: 150,
-                filter: 'button, input',
-                ghostClass: 'sortable-ghost',
-                onEnd: function (evt) {
-                    var oldIndex = evt.oldIndex;
-                    var newIndex = evt.newIndex;
-                    if (oldIndex === newIndex) return;
-                    var moved = customList.splice(oldIndex, 1)[0];
-                    customList.splice(newIndex, 0, moved);
-                    saveCustomList();
-                    renderCustomList();
-                    syncPlayer();
-                }
-            });
-        }
-
-        loadCustomList();
-        initPlayer();
-        renderCustomList();
-    </script>
+<script>
+function searchAndPlay() {
+    const keyword = document.getElementById('songSearchInput').value.trim();
+    if (!keyword) {
+        alert('请输入搜索内容');
+        return;
+    }
+    
+    const container = document.getElementById('playerContainer');
+    // 清空之前的结果
+    container.innerHTML = '';
+    
+    // 创建 MetingJS 元素，type="search" 是关键
+    const meting = document.createElement('meting-js');
+    meting.setAttribute('server', 'netease');
+    meting.setAttribute('type', 'search');   // 使用搜索模式
+    meting.setAttribute('id', keyword);      // 搜索关键词
+    meting.setAttribute('autoplay', 'true');
+    // MetingJS 内置支持列表循环、单曲循环、随机播放，以及进度条拖动
+    container.appendChild(meting);
+}
+</script>
 </body>
 </html>
