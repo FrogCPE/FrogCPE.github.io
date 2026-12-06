@@ -226,8 +226,12 @@
     .time-display { font-size: 11px; }
   }
 </style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.css">
+<script src="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/meting@2/dist/Meting.min.js"></script>
 </head>
 <body>
+<div id="metingLoader" style="display:none"></div>
 <div class="bg-glow"></div>
 
 <header class="header">
@@ -397,38 +401,63 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(customList)); } catch (e) {}
   }
 
-  async function doSearch() {
-    var kw = searchInput.value.trim();
-    if (!kw) { searchInput.focus(); return; }
-    searchResults.innerHTML = '<div class="placeholder">搜索中...</div>';
-    try {
-      var list = await fetchSearch(kw);
-      searchData = (list || []).filter(function (s) { return s && s.url; });
-      renderSearchResults();
-    } catch (err) {
-      searchResults.innerHTML = '<div class="placeholder" style="color:#e05a5a">搜索失败：' + escapeHtml(err.message) + '</div>';
-    }
-  }
+  function searchWithMeting(keyword, apiUrl) {
+  return new Promise(function (resolve, reject) {
+    var loader = document.getElementById('metingLoader');
+    loader.innerHTML = '';
+    var el = document.createElement('meting-js');
+    el.setAttribute('server', 'netease');
+    el.setAttribute('type', 'search');
+    el.setAttribute('id', keyword);
+    el.setAttribute('autoplay', 'false');
+    el.setAttribute('list-folded', 'true');
+    if (apiUrl) el.setAttribute('api', apiUrl);
+    loader.appendChild(el);
 
-  async function fetchSearch(keyword) {
-    for (var i = 0; i < API_LIST.length; i++) {
-      var base = API_LIST[i];
-      try {
-        var sep = base.indexOf('?') >= 0 ? '&' : '?';
-        var url = base + sep + 'server=netease&type=search&id=' + encodeURIComponent(keyword);
-        var controller = new AbortController();
-        var timer = setTimeout(function () { controller.abort(); }, 8000);
-        var res = await fetch(url, { signal: controller.signal });
-        clearTimeout(timer);
-        if (!res.ok) continue;
-        var data = await res.json();
-        if (Array.isArray(data) && data.length && data[0] && data[0].name) {
-          return data;
-        }
-      } catch (e) { }
-    }
-    throw new Error('公共接口暂不可用，请稍后再试');
+    var count = 0;
+    var timer = setInterval(function () {
+      count++;
+      // 关键：数据在 el.meting.list.audios 里
+      var audios = el.meting && el.meting.list && el.meting.list.audios;
+      if (audios && audios.length > 0) {
+        clearInterval(timer);
+        var result = audios.slice();
+        loader.innerHTML = '';
+        resolve(result);
+      } else if (count >= 60) { // 6 秒超时
+        clearInterval(timer);
+        loader.innerHTML = '';
+        reject(new Error('超时'));
+      }
+    }, 100);
+  });
+}
+
+async function fetchSearch(keyword) {
+  // 第一个 null 表示不设置 api，走 MetingJS 默认的 api.i-meto.com
+  // 也就是最开始那个页面用的通道
+  var candidates = [null].concat(API_LIST);
+  for (var i = 0; i < candidates.length; i++) {
+    try {
+      var list = await searchWithMeting(keyword, candidates[i]);
+      if (list && list.length) return list;
+    } catch (e) { /* 这个地址不行，试下一个 */ }
   }
+  throw new Error('搜索超时，接口可能暂时不可用');
+}
+
+async function doSearch() {
+  var kw = searchInput.value.trim();
+  if (!kw) { searchInput.focus(); return; }
+  searchResults.innerHTML = '<div class="placeholder">搜索中...</div>';
+  try {
+    var list = await fetchSearch(kw);
+    searchData = (list || []).filter(function (s) { return s && s.url; });
+    renderSearchResults();
+  } catch (err) {
+    searchResults.innerHTML = '<div class="placeholder" style="color:#e05a5a">搜索失败：' + escapeHtml(err.message) + '</div>';
+  }
+}
 
   function renderSearchResults() {
     if (!searchData.length) {
