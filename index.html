@@ -1,41 +1,252 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>我的个人主页</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/meting@2/dist/Meting.min.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的音乐站</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.css">
+<script src="https://cdn.jsdelivr.net/npm/aplayer/dist/APlayer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+<style>
+  body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; max-width: 760px; margin: 0 auto; padding: 20px; color: #333; }
+  h1 { font-size: 1.6em; }
+  .search-bar { display: flex; gap: 8px; margin: 16px 0; }
+  .search-bar input { flex: 1; padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+  .search-bar button { padding: 8px 16px; border: none; border-radius: 6px; background: #2d8cf0; color: #fff; cursor: pointer; }
+  .search-bar button:hover { background: #1a73e8; }
+  .result-item, .custom-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #eee; }
+  .result-item:hover, .custom-item:hover { background: #f7f9fc; }
+  .song-info { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .result-item button, .custom-item button { padding: 4px 10px; border: 1px solid #ccc; border-radius: 5px; background: #fff; cursor: pointer; font-size: 12px; }
+  .add-btn { color: #2d8cf0; border-color: #2d8cf0 !important; }
+  .del-btn { color: #e74c3c; border-color: #e74c3c !important; }
+  .pin-btn { color: #f39c12; border-color: #f39c12 !important; }
+  .mode-bar { display: flex; gap: 8px; margin: 10px 0; }
+  .mode-bar button { padding: 5px 12px; border: 1px solid #ccc; border-radius: 5px; background: #fff; cursor: pointer; font-size: 13px; }
+  .mode-bar button.active { background: #2d8cf0; color: #fff; border-color: #2d8cf0; }
+  #customList { margin-top: 10px; }
+  .custom-item { user-select: none; }
+  .custom-item.sortable-ghost { opacity: 0.5; background: #e6f7ff; }
+  .custom-item input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; }
+  .empty { color: #999; font-size: 14px; }
+  .batch-btn { margin-top: 12px; padding: 8px 18px; border: none; border-radius: 6px; background: #e74c3c; color: #fff; cursor: pointer; }
+  .section-title { margin-top: 28px; font-size: 1.15em; border-left: 4px solid #2d8cf0; padding-left: 8px; }
+</style>
 </head>
 <body>
-    <h1>Hello,world!</h1>
-    <p>这是我用 GitHub Pages 搭建的个人主页。</p>
-    <div style="margin: 20px 0;">
-    <input type="text" id="songSearchInput" placeholder="输入歌曲名或歌手..." style="padding: 8px; width: 200px;">
-    <button onclick="searchAndPlay()" style="padding: 8px 16px;">搜索</button>
-</div>
+  <h1>我的音乐站</h1>
 
-<div id="playerContainer"></div>
+  <div class="search-bar">
+    <input type="text" id="searchInput" placeholder="输入歌曲名或歌手..." onkeydown="if(event.key==='Enter')doSearch()">
+    <button onclick="doSearch()">搜索</button>
+  </div>
+  <div id="searchResults"></div>
+
+  <h2 class="section-title">播放器</h2>
+  <div id="player"></div>
+
+  <div class="mode-bar">
+    <button id="mode-list" class="active" onclick="setMode('list')">列表循环</button>
+    <button id="mode-one" onclick="setMode('one')">单曲循环</button>
+    <button id="mode-random" onclick="setMode('random')">随机播放</button>
+  </div>
+
+  <h2 class="section-title">自定义列表</h2>
+  <div id="customList"></div>
+  <button class="batch-btn" onclick="batchDelete()">删除选中</button>
 
 <script>
-function searchAndPlay() {
-    const keyword = document.getElementById('songSearchInput').value.trim();
-    if (!keyword) {
-        alert('请输入搜索内容');
-        return;
-    }
+// ===================== 状态 =====================
+let searchData = [];
+let customList = [];
+let player = null;
+let sortableInstance = null;
+const STORAGE_KEY = 'my_custom_songs_v1';
 
-    const container = document.getElementById('playerContainer');
-    container.innerHTML = '';
-
-    const meting = document.createElement('meting-js');
-    meting.setAttribute('server', 'netease');
-    meting.setAttribute('type', 'search');
-    meting.setAttribute('id', keyword);
-    meting.setAttribute('autoplay', 'true');
-    container.appendChild(meting);
+// ===================== 工具 =====================
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+function toHttps(u) {
+  return (u || '').replace(/^http:\/\//, 'https://');
+}
+function toAudio(song) {
+  return {
+    name: song.name,
+    artist: song.artist,
+    url: toHttps(song.url),
+    cover: toHttps(song.cover),
+    lrc: toHttps(song.lrc)
+  };
+}
+
+// ===================== 本地存储 =====================
+function loadCustomList() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    customList = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(customList)) customList = [];
+  } catch (e) { customList = []; }
+}
+function saveCustomList() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(customList)); } catch (e) {}
+}
+
+// ===================== 播放器 =====================
+function initPlayer() {
+  player = new APlayer({
+    container: document.getElementById('player'),
+    audio: customList.map(toAudio),
+    listFolded: true,
+    listMaxHeight: '300px',
+    loop: 'all',
+    order: 'list',
+    preload: 'none',
+    theme: '#2d8cf0'
+  });
+}
+
+function syncPlayerList() {
+  if (!player) return;
+  player.list.clear();
+  customList.forEach(song => player.list.add(toAudio(song)));
+}
+
+function setMode(mode) {
+  if (!player) return;
+  ['mode-list','mode-one','mode-random'].forEach(id => document.getElementById(id).classList.remove('active'));
+  if (mode === 'list') {
+    document.getElementById('mode-list').classList.add('active');
+    player.loop = 'all';
+    player.order = 'list';
+    player.options.order = 'list';
+  } else if (mode === 'one') {
+    document.getElementById('mode-one').classList.add('active');
+    player.loop = 'one';
+  } else {
+    document.getElementById('mode-random').classList.add('active');
+    player.loop = 'all';
+    player.order = 'random';
+    player.options.order = 'random';
+  }
+}
+
+// ===================== 搜索 =====================
+async function doSearch() {
+  const kw = document.getElementById('searchInput').value.trim();
+  if (!kw) { alert('请输入搜索内容'); return; }
+  const box = document.getElementById('searchResults');
+  box.innerHTML = '<p class="empty">搜索中...</p>';
+  try {
+    const url = 'https://api.i-meto.com/meting/api?server=netease&type=search&id='
+      + encodeURIComponent(kw) + '&r=30';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    searchData = (data || []).filter(item => item && item.url);
+    renderSearchResults();
+  } catch (err) {
+    box.innerHTML = '<p class="empty" style="color:#e74c3c">搜索失败：' + escapeHtml(err.message)
+      + '（可能是接口服务暂时不可用）</p>';
+  }
+}
+
+function renderSearchResults() {
+  const box = document.getElementById('searchResults');
+  if (!searchData.length) { box.innerHTML = '<p class="empty">没有找到可播放的歌曲</p>'; return; }
+  box.innerHTML = searchData.map((song, i) => `
+    <div class="result-item">
+      <span class="song-info">${escapeHtml(song.name)} - ${escapeHtml(song.artist)}</span>
+      <button class="add-btn" onclick="addToCustom(${i})">＋ 加到列表</button>
+    </div>
+  `).join('');
+}
+
+// ===================== 自定义列表操作 =====================
+function addToCustom(index) {
+  const s = searchData[index];
+  if (!s) return;
+  const song = { name: s.name, artist: s.artist, url: s.url, cover: s.pic, lrc: s.lrc || '' };
+  customList.push(song);
+  saveCustomList();
+  renderCustomList();
+  if (player) player.list.add(toAudio(song)); // 只追加，不打断当前播放
+}
+
+function deleteSong(i) {
+  customList.splice(i, 1);
+  saveCustomList();
+  renderCustomList();
+  syncPlayerList();
+}
+
+function pinSong(i) {
+  if (i <= 0) return;
+  const song = customList.splice(i, 1)[0];
+  customList.unshift(song);
+  saveCustomList();
+  renderCustomList();
+  syncPlayerList();
+}
+
+function batchDelete() {
+  const boxes = Array.from(document.querySelectorAll('#customList .select-box:checked'));
+  if (!boxes.length) { alert('请先勾选要删除的歌曲'); return; }
+  const indexes = boxes.map(cb => parseInt(cb.dataset.index, 10)).sort((a, b) => b - a);
+  if (!confirm('确定删除选中的 ' + indexes.length + ' 首歌吗？')) return;
+  indexes.forEach(i => { if (i >= 0 && i < customList.length) customList.splice(i, 1); });
+  saveCustomList();
+  renderCustomList();
+  syncPlayerList();
+}
+
+function renderCustomList() {
+  const box = document.getElementById('customList');
+  if (!customList.length) {
+    box.innerHTML = '<p class="empty">列表为空，去上面搜索并添加歌曲吧</p>';
+    return;
+  }
+  box.innerHTML = customList.map((song, i) => `
+    <div class="custom-item" data-index="${i}">
+      <input type="checkbox" class="select-box" data-index="${i}">
+      <span class="song-info">${escapeHtml(song.name)} - ${escapeHtml(song.artist)}</span>
+      <button class="pin-btn" onclick="pinSong(${i})">置顶</button>
+      <button class="del-btn" onclick="deleteSong(${i})">删除</button>
+    </div>
+  `).join('');
+  initSortable();
+}
+
+// ===================== 长按拖动排序 =====================
+function initSortable() {
+  const el = document.getElementById('customList');
+  if (sortableInstance) { sortableInstance.destroy(); sortableInstance = null; }
+  if (!customList.length) return;
+  sortableInstance = Sortable.create(el, {
+    delay: 500,              // 长按 500ms 才能开始拖动
+    delayOnTouchOnly: false, // 电脑上也需要长按
+    animation: 150,
+    filter: 'button, input', // 按在按钮/复选框上不触发拖动
+    ghostClass: 'sortable-ghost',
+    onEnd: function (evt) {
+      const oldIndex = evt.oldIndex;
+      const newIndex = evt.newIndex;
+      if (oldIndex === newIndex) return;
+      const moved = customList.splice(oldIndex, 1)[0];
+      customList.splice(newIndex, 0, moved);
+      saveCustomList();
+      renderCustomList();
+      syncPlayerList();
+    }
+  });
+}
+
+// ===================== 启动 =====================
+loadCustomList();
+initPlayer();
+renderCustomList();
 </script>
 </body>
 </html>
