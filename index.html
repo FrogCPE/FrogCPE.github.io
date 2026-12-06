@@ -18,9 +18,23 @@
         .empty { color: #999; font-size: 14px; padding: 12px 0; }
         .batch-btn { margin-top: 12px; padding: 8px 16px; cursor: pointer; color: #c00; border: 1px solid #c00; border-radius: 4px; background: #fff; font-size: 14px; }
         .section-title { margin-top: 30px; font-size: 1.1em; border-bottom: 1px solid #ddd; padding-bottom: 6px; }
-        /* 歌词区加高到约 10 行 */
-        .aplayer-lrc { height: 260px !important; }
-        .aplayer-lrc p { line-height: 24px !important; font-size: 14px !important; }
+        /* 歌词区加高到约 10 行，同时撑开 APlayer 容器避免溢出 */
+.aplayer.aplayer-withlrc,
+.aplayer.aplayer-withlrc .aplayer-body,
+.aplayer.aplayer-withlrc .aplayer-info {
+    height: auto !important;
+}
+.aplayer.aplayer-withlrc .aplayer-lrc {
+    height: 260px !important;
+    margin: 0 !important;
+    padding: 10px 0 !important;
+}
+.aplayer.aplayer-withlrc .aplayer-lrc p {
+    height: auto !important;
+    line-height: 24px !important;
+    font-size: 14px !important;
+    padding: 0 !important;
+}
     </style>
 </head>
 <body>
